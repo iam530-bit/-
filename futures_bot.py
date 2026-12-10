@@ -10,10 +10,23 @@ FUTURES = [
     ("那斯達克100期貨", "NQ=F"),
 ]
 
+# 台股清單（上市加 .TW、上櫃加 .TWO，可依需求自行增減）
+TW_STOCKS = [
+    ("台積電", "2330.TW"),
+    ("台泥", "1101.TW"),
+    ("建大", "2106.TW"),
+    ("台橡", "2103.TW"),
+    ("國際中橡", "2108.TW"),
+    ("華紙", "1905.TW"),
+    ("力麗", "1447.TW"),
+    ("中纖", "1718.TW"),
+]
 
-def get_futures_quote(label, symbol):
+
+def get_quote(label, symbol, show_code=False):
     url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range=1d&interval=5m"
     headers = {"User-Agent": "Mozilla/5.0"}
+    display_code = symbol.replace(".TW", "").replace(".TWO", "") if show_code else symbol
     try:
         res = requests.get(url, headers=headers, timeout=10)
         res.raise_for_status()
@@ -22,16 +35,16 @@ def get_futures_quote(label, symbol):
         price = meta.get("regularMarketPrice")
         prev_close = meta.get("chartPreviousClose")
         if price is None:
-            return f"• {label} ({symbol}): 查無最新報價"
+            return f"• {label} ({display_code}): 查無最新報價"
         diff_str = ""
         if prev_close:
             diff = price - prev_close
             pct = (diff / prev_close) * 100
             sign = "+" if diff >= 0 else ""
             diff_str = f" ({sign}{diff:.2f}, {sign}{pct:.2f}%)"
-        return f"• {label} ({symbol}): {price:,.2f}{diff_str}"
+        return f"• {label} ({display_code}): {price:,.2f}{diff_str}"
     except Exception as e:
-        return f"• {label} ({symbol}): 查價失敗 ({e})"
+        return f"• {label} ({display_code}): 查價失敗 ({e})"
 
 
 def send_telegram(text):
@@ -44,7 +57,13 @@ def send_telegram(text):
 if __name__ == "__main__":
     tw_tz = timezone(timedelta(hours=8))
     now_tw = datetime.now(tw_tz).strftime("%Y-%m-%d %H:%M")
-    lines = [f"📊 美股期指報價 ({now_tw} 台灣時間)"]
+
+    lines = [f"📊 盤勢報價通知 ({now_tw} 台灣時間)", "", "【美股期指】"]
     for label, sym in FUTURES:
-        lines.append(get_futures_quote(label, sym))
+        lines.append(get_quote(label, sym))
+
+    lines.extend(["", "【台股現股】"])
+    for label, sym in TW_STOCKS:
+        lines.append(get_quote(label, sym, show_code=True))
+
     send_telegram("\n".join(lines))
