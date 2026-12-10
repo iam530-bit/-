@@ -1,5 +1,5 @@
 import os
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, time, timedelta, timezone
 import requests
 
 BOT_TOKEN = os.environ["BOT_TOKEN"]
@@ -10,7 +10,7 @@ FUTURES = [
     ("那指", "NQ=F"),
 ]
 
-# 台股清單（上市加 .TW、上櫃加 .TWO，簡稱建議 2 個字最利手環顯示）
+# 台股清單（上市加 .TW、上櫃加 .TWO）
 TW_STOCKS = [
     ("台積", "2330.TW"),
     ("台泥", "1101.TW"),
@@ -21,6 +21,21 @@ TW_STOCKS = [
     ("力麗", "1447.TW"),
     ("中纖", "1718.TW"),
 ]
+
+
+def fmt_num(val, is_tw):
+    if is_tw:
+        return f"{val:g}" if abs(val) >= 100 else f"{val:.2f}".rstrip("0").rstrip(".")
+    return f"{val:,.0f}"
+
+
+def fmt_diff(diff, is_tw):
+    sign = "+" if diff >= 0 else ""
+    if is_tw:
+        num = f"{diff:g}" if abs(diff) >= 100 else f"{diff:.2f}".rstrip("0").rstrip(".")
+    else:
+        num = f"{diff:.0f}"
+    return f"{sign}{num}"
 
 
 def get_quote(label, symbol, is_tw=False):
@@ -36,20 +51,25 @@ def get_quote(label, symbol, is_tw=False):
         if price is None:
             return f"{label} 無報價"
 
-        if is_tw:
-            price_str = f"{price:g}" if price >= 100 else f"{price:.2f}".rstrip("0").rstrip(".")
-        else:
-            price_str = f"{price:,.0f}"
-
-        pct_str = ""
+        price_str = fmt_num(price, is_tw)
+        change_str = ""
         if prev_close:
-            pct = ((price - prev_close) / prev_close) * 100
+            diff = price - prev_close
+            pct = (diff / prev_close) * 100
             sign = "+" if pct >= 0 else ""
-            pct_str = f" {sign}{pct:.2f}%"
+            change_str = f" {fmt_diff(diff, is_tw)}/{sign}{pct:.2f}%"
 
-        return f"{label} {price_str}{pct_str}"
+        return f"{label} {price_str}{change_str}"
     except Exception:
         return f"{label} 失敗"
+
+
+def is_tw_market_time(now_dt):
+    # 週一(0)至週五(4) 且 台灣時間 09:00 ~ 13:35 之間顯示台股
+    if now_dt.weekday() > 4:
+        return False
+    current_t = now_dt.time()
+    return time(9, 0) <= current_t <= time(13, 35)
 
 
 def send_telegram(text):
@@ -61,12 +81,15 @@ def send_telegram(text):
 
 if __name__ == "__main__":
     tw_tz = timezone(timedelta(hours=8))
-    now_tw = datetime.now(tw_tz).strftime("%H:%M")
+    now_dt = datetime.now(tw_tz)
+    now_str = now_dt.strftime("%H:%M")
 
-    lines = [f"📊 {now_tw} 報價"]
+    lines = [f"📊 {now_str} 報價"]
     for label, sym in FUTURES:
         lines.append(get_quote(label, sym, is_tw=False))
-    for label, sym in TW_STOCKS:
-        lines.append(get_quote(label, sym, is_tw=True))
+
+    if is_tw_market_time(now_dt):
+        for label, sym in TW_STOCKS:
+            lines.append(get_quote(label, sym, is_tw=True))
 
     send_telegram("\n".join(lines))
