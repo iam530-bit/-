@@ -69,7 +69,7 @@ def is_tw_market_time(now_dt):
     if now_dt.weekday() > 4:
         return False
     current_t = now_dt.time()
-    return time(9, 0) <= current_t <= time(13, 35)
+    return time(8, 30) <= current_t <= time(13, 35)
 
 
 def send_telegram(text):
